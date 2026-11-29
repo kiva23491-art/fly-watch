@@ -29,7 +29,8 @@ def main():
     history = state.get("history", [])
     if not isinstance(history, list):
         history = []
-    price = report.get("lowest_cached")
+    candidate = load(Path(".fare-state/candidate.json"), None)
+    price = candidate.get("price") if isinstance(candidate, dict) else None
     valid = type(price) in (int,float) and math.isfinite(price) and price > 0 and report.get("currency") == "CNY"
     now = dt.datetime.now(dt.timezone.utc)
     cutoff = (now - dt.timedelta(days=60)).isoformat()
