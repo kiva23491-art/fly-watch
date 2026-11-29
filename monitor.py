@@ -3,9 +3,9 @@ def main():
     token=os.environ.get("FLIGHT_API_TOKEN")
     out=os.environ.get("FLIGHT_OUT")
     back=os.environ.get("FLIGHT_BACK")
-    if not all((token,out,back)):
-        print("Not configured: set FLIGHT_API_TOKEN, FLIGHT_OUT, FLIGHT_BACK")
-        return
+    missing = [name for name in ("FLIGHT_API_TOKEN", "FLIGHT_OUT", "FLIGHT_BACK") if not os.environ.get(name, "").strip()]
+    if missing:
+        raise SystemExit("Missing configuration: " + ", ".join(missing))
     if datetime.date.fromisoformat(out)<datetime.date.today():
         print("Travel date passed")
         return
