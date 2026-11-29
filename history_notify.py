@@ -48,9 +48,17 @@ def main():
         return
     test = os.environ.get("PUSH_TEST","") == "true"
     day = now.astimezone(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
-    if not test and (not valid or price > 2800 or state.get("last_alert_day") == day):
-        print("No new daily threshold notification")
-        return
+    if not test:
+        if not valid:
+            print("Alert skipped: no valid CNY candidate from this scan")
+            return
+        print("Lowest cached CNY candidate:", "¥{:,.0f}".format(price))
+        if price > 2800:
+            print("Alert skipped: candidate is above the ¥2,800 threshold")
+            return
+        if state.get("last_alert_day") == day:
+            print("Alert skipped: daily notification limit already reached")
+            return
     title = "FlightWatch 微信连接测试" if test else "广州东京：发现2800元以内缓存参考价"
     desc = "微信通道测试，非实际机票报价。" if test else f"缓存低价线索：人民币 {price:g} 元。已按往返日期及直飞条件筛选；该数据源未提供可核验的舱位、人数和税费明细，不能确认是经济舱、每人含税总价或仍可购买。请打开网站进一步核价。\n\nhttps://kiva23491-art.github.io/fly-watch/"
     req = urllib.request.Request("https://sctapi.ftqq.com/"+key+".send",data=urllib.parse.urlencode({"title":title,"desp":desc}).encode(),method="POST")
