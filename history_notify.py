@@ -1,0 +1,71 @@
+import datetime as dt
+import json
+import math
+import os
+import re
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+def load(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+def main():
+    report = load(Path("site/status.json"), None)
+    if not isinstance(report, dict):
+        print("No current report; skipping history and alerts")
+        return
+    state_path = Path(".fare-state/state.json")
+    state = load(state_path, {})
+    if not isinstance(state, dict):
+        state = {}
+    history = state.get("history", [])
+    if not isinstance(history, list):
+        history = []
+    price = report.get("lowest_cached")
+    valid = type(price) in (int,float) and math.isfinite(price) and price > 0 and report.get("currency") == "CNY"
+    now = dt.datetime.now(dt.timezone.utc)
+    cutoff = (now - dt.timedelta(days=60)).isoformat()
+    history = [r for r in history if isinstance(r, dict) and isinstance(r.get("time"),str) and r["time"] >= cutoff]
+    history.append({"time":report["checked_at"],"price":price if valid else None})
+    state["history"] = history[-1500:]
+    save(Path("site/history.json"),state["history"])
+    save(state_path,state)
+    key = os.environ.get("SERVERCHAN_SENDKEY","").strip()
+    if not key:
+        print("WeChat not configured")
+        return
+    if not re.fullmatch(r"SCT[A-Za-z0-9_-]+",key):
+        print("Expected ServerChan Turbo SendKey")
+        return
+    test = os.environ.get("PUSH_TEST","") == "true"
+    day = now.astimezone(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
+    if not test and (not valid or price > 2800 or state.get("last_alert_day") == day):
+        print("No new daily threshold notification")
+        return
+    title = "FlightWatch 微信连接测试" if test else "广州东京：发现2800元以内缓存参考价"
+    desc = "微信通道测试，非实际机票报价。" if test else f"缓存参考价：人民币 {price:g} 元。往返直飞日期已筛选；舱位、人数、税费及可购性未核实，请自行核价。\n\nhttps://kiva23491-art.github.io/fly-watch/"
+    req = urllib.request.Request("https://sctapi.ftqq.com/"+key+".send",data=urllib.parse.urlencode({"title":title,"desp":desc}).encode(),method="POST")
+    try:
+        with urllib.request.urlopen(req,timeout=15) as response:
+            result=json.load(response)
+        if result.get("code") != 0:
+            print("WeChat provider rejected message")
+            return
+    except Exception:
+        print("WeChat request failed")
+        return
+    if not test:
+        state["last_alert_day"]=day
+        save(state_path,state)
+    print("WeChat provider accepted message; check phone delivery")
+
+if __name__ == "__main__":
+    main()
