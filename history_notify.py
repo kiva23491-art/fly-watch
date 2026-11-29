@@ -51,7 +51,7 @@ def main():
         print("No new daily threshold notification")
         return
     title = "FlightWatch 微信连接测试" if test else "广州东京：发现2800元以内缓存参考价"
-    desc = "微信通道测试，非实际机票报价。" if test else f"缓存参考价：人民币 {price:g} 元。往返直飞日期已筛选；舱位、人数、税费及可购性未核实，请自行核价。\n\nhttps://kiva23491-art.github.io/fly-watch/"
+    desc = "微信通道测试，非实际机票报价。" if test else f"缓存低价线索：人民币 {price:g} 元。已按往返日期及直飞条件筛选；该数据源未提供可核验的舱位、人数和税费明细，不能确认是经济舱、每人含税总价或仍可购买。请打开网站进一步核价。\n\nhttps://kiva23491-art.github.io/fly-watch/"
     req = urllib.request.Request("https://sctapi.ftqq.com/"+key+".send",data=urllib.parse.urlencode({"title":title,"desp":desc}).encode(),method="POST")
     try:
         with urllib.request.urlopen(req,timeout=15) as response:
