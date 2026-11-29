@@ -133,7 +133,7 @@ def main():
     }
     Path("site").mkdir(exist_ok=True)
     Path("site/status.json").write_text(json.dumps(report), encoding="utf-8")
-    state_dir = Path(".fare-state")
+    state_dir = Path(".fare-current")
     state_dir.mkdir(exist_ok=True)
     candidate_path = state_dir / "candidate.json"
     if best:

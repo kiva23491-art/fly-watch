@@ -44,7 +44,7 @@ def main():
     history = state.get("history", [])
     if not isinstance(history, list):
         history = []
-    candidate = load(Path(".fare-state/candidate.json"), None)
+    candidate = load(Path(".fare-current/candidate.json"), None)
     price = candidate.get("price") if isinstance(candidate, dict) else None
     valid = (
         type(price) in (int, float)
@@ -79,7 +79,9 @@ def main():
     test = os.environ.get("PUSH_TEST", "") == "true"
     day = now.astimezone(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
 
-    if not test:
+    verified = load(Path(".fare-current/verified.json"), None)
+    verified_ok = isinstance(verified, dict) and verified.get("checked_at") == report.get("checked_at") and type(verified.get("price")) in (int,float) and math.isfinite(verified["price"]) and 0 < verified["price"] <= target
+    if not test and not verified_ok:
         if not valid:
             set_alert_status(report, "no_candidate", "本次扫描没有有效的人民币缓存候选，未发送提醒")
             print("Alert skipped: no valid CNY candidate from this scan")
@@ -95,9 +97,19 @@ def main():
             print("Alert skipped: daily notification limit already reached")
             return
 
+    if not test and state.get("last_alert_day") == day:
+        set_alert_status(report, "already_sent_today", "今日已发送低价消息")
+        return
     if test:
         title = "FlightWatch 微信连接测试"
         desc = "微信通道测试，非实际机票报价。"
+    elif verified_ok:
+        title = "广州东京：第二数据源核价达到目标"
+        desc = (f"Google Flights 整程销售报价：人民币 ¥{verified['price']:,.0f}。\n"
+                f"卖家：{verified['seller']}\n去程 {verified['out_date']} {verified['outbound']}\n"
+                f"返程 {verified['back_date']} {verified['returning']}\n"
+                "已筛选1成人、往返直飞经济舱；最终付款价格、行李和库存仍以购票页面为准。\n\n"
+                "https://www.google.com/travel/flights")
     else:
         destination = str(candidate.get("destination_airport") or "东京机场")
         airline = str(candidate.get("airline") or "未知")
