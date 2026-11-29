@@ -27,6 +27,10 @@ def main():
     if datetime.date.fromisoformat(out)<datetime.date.today():
         print("Travel date passed")
         return
+    import math
+    from pathlib import Path
+    candidates = {}
+    currencies = set()
     total = 0
     matched = 0
     errors = 0
@@ -52,11 +56,26 @@ def main():
             total+=len(data["data"])
             rows=[x for x in data["data"] if isinstance(x,dict) and str(x.get("departure_at",""))[:10]==out and str(x.get("return_at",""))[:10]==back and x.get("transfers")==0 and x.get("return_transfers")==0 and x.get("origin_airport")=="CAN" and x.get("destination_airport") in ("NRT","HND") and type(x.get("price")) in (int,float) and x["price"]>0]
             matched+=len(rows)
+            currency = str(data.get("currency","")).lower()
+            currencies.add(currency or "unspecified")
+            if currency == "cny":
+                for x in rows:
+                    price=x["price"]
+                    if not math.isfinite(price):
+                        continue
+                    key=(x.get("destination_airport"),str(x.get("airline","")),str(x.get("flight_number","")),str(x.get("departure_at","")),str(x.get("return_at","")),price)
+                    candidates[key]=price
             print(market,dest,"raw rows:",len(data["data"]),"direct date matches:",len(rows))
     print("Successful requests:",6-errors,"/ 6")
     print("Total raw rows:",total,"(may overlap)")
     print("Direct date matches:",matched,"(may overlap)")
     print("Cached only; cabin, passenger count, currency and tax inclusion not verified. No threshold alerts enabled.")
+    print("Response currencies:", ", ".join(sorted(currencies)) or "none")
+    print("Distinct CNY cached records:",len(candidates))
+    # Public dashboard deliberately omits dates, links, tokens, and flight identifiers.
+    report={"checked_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"successful_requests":6-errors,"matched_records":matched,"distinct_cny_records":len(candidates),"currency":"CNY","lowest_cached":min(candidates.values()) if candidates else None,"verified_total":False,"source":"Travelpayouts cached data"}
+    Path("site").mkdir(exist_ok=True)
+    Path("site/status.json").write_text(json.dumps(report),encoding="utf-8")
     if errors==6:
-        raise SystemExit("All provider queries failed")
+        print("All provider queries failed; dashboard reports unavailable")
 if __name__=="__main__": main()
