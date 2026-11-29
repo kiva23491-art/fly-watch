@@ -2,6 +2,10 @@ name: Fare probe
 on:
   schedule:
     - cron: '17 * * * *'
+  push:
+    branches: [main]
+    paths:
+      - monitor.py
   workflow_dispatch:
 permissions:
   contents: read
