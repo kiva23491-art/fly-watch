@@ -7,7 +7,6 @@ on:
     paths:
       - monitor.py
       - history_notify.py
-      - verify.py
       - index.html
       - .github/workflows/monitor.yml
   workflow_dispatch:
@@ -46,11 +45,6 @@ jobs:
           FLIGHT_OUT: ${{ secrets.FLY_OUT }}
           FLIGHT_BACK: ${{ secrets.FLY_BACK }}
           FLIGHT_TARGET_CNY: ${{ vars.FLIGHT_TARGET_CNY || '2800' }}
-      - run: python3 verify.py
-        env:
-          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
-          FLIGHT_OUT: ${{ secrets.FLY_OUT }}
-          FLIGHT_BACK: ${{ secrets.FLY_BACK }}
       - run: python3 history_notify.py
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}

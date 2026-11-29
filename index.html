@@ -20,7 +20,7 @@ svg{display:block;width:100%;height:auto}
 </style>
 </head>
 <body>
-<small>FLIGHTWATCH / V1.1</small>
+<small>FLIGHTWATCH / V1.2</small>
 <h1>机票雷达</h1>
 <section>
 <h2>监控条件</h2>
@@ -34,13 +34,12 @@ svg{display:block;width:100%;height:auto}
 <h2>最近一次扫描</h2>
 <div class="price" id="fare">¥ —</div>
 <p id="scan-status" class="status">正在读取云端结果…</p>
-<p id="verify-status" class="status">正在读取二次核价状态…</p>
 <p id="alert-status" class="status">正在读取提醒状态…</p>
 <p class="muted">数据源：Travelpayouts 缓存报价。缓存价格仅用于发现低价线索，未核验舱位、乘客人数、税费拆分及当前可售库存；不能直接视为经济舱每人含税总价。</p>
 </section>
 <section>
 <h2>手动核价入口</h2>
-<p class="muted">达到目标价后，请在购票平台核对同一日期、直飞、舱位、人数及含税总价。</p>
+<p class="muted">缓存参考价达到目标时，系统通过微信提示；请自行在购票平台核对日期、直飞、舱位、人数及含税总价。</p>
 <div class="links">
 <a href="https://www.google.com/travel/flights">Google Flights</a>
 <a href="https://flights.ctrip.com/">携程</a>
@@ -83,7 +82,6 @@ fetch('status.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r
    scan.textContent='最近查询：'+new Date(d.checked_at).toLocaleString('zh-CN')+'；本轮未取得可用人民币缓存候选。';
  }
  if(Date.now()-Date.parse(d.checked_at)>7200000)scan.textContent+=' 注意：数据超过两小时未更新。';
- document.getElementById('verify-status').textContent=(d.verification_message||'暂无二次核价结果')+(typeof d.secondary_price==='number'?' · '+money(d.secondary_price):'');
  document.getElementById('alert-status').textContent=alertLabels[d.alert_status]||d.alert_message||'暂无提醒状态。';
 }).catch(()=>{
  document.getElementById('scan-status').textContent='尚无云端发布结果，请查看 GitHub Actions。';

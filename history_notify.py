@@ -79,9 +79,7 @@ def main():
     test = os.environ.get("PUSH_TEST", "") == "true"
     day = now.astimezone(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
 
-    verified = load(Path(".fare-current/verified.json"), None)
-    verified_ok = isinstance(verified, dict) and verified.get("checked_at") == report.get("checked_at") and type(verified.get("price")) in (int,float) and math.isfinite(verified["price"]) and 0 < verified["price"] <= target
-    if not test and not verified_ok:
+    if not test:
         if not valid:
             set_alert_status(report, "no_candidate", "本次扫描没有有效的人民币缓存候选，未发送提醒")
             print("Alert skipped: no valid CNY candidate from this scan")
@@ -97,26 +95,16 @@ def main():
             print("Alert skipped: daily notification limit already reached")
             return
 
-    if not test and state.get("last_alert_day") == day:
-        set_alert_status(report, "already_sent_today", "今日已发送低价消息")
-        return
     if test:
         title = "FlightWatch 微信连接测试"
         desc = "微信通道测试，非实际机票报价。"
-    elif verified_ok:
-        title = "广州东京：第二数据源核价达到目标"
-        desc = (f"Google Flights 整程销售报价：人民币 ¥{verified['price']:,.0f}。\n"
-                f"卖家：{verified['seller']}\n去程 {verified['out_date']} {verified['outbound']}\n"
-                f"返程 {verified['back_date']} {verified['returning']}\n"
-                "已筛选1成人、往返直飞经济舱；最终付款价格、行李和库存仍以购票页面为准。\n\n"
-                "https://www.google.com/travel/flights")
     else:
         destination = str(candidate.get("destination_airport") or "东京机场")
         airline = str(candidate.get("airline") or "未知")
         flight_number = str(candidate.get("flight_number") or "未知")
         departure = str(candidate.get("departure_at") or "未知")
         returning = str(candidate.get("return_at") or "未知")
-        title = "广州⇄东京：发现低于目标价的缓存低价线索"
+        title = "广州⇄东京：发现达到目标价的缓存低价线索"
         desc = (
             "FlightWatch 发现一条达到提醒阈值的缓存报价线索。\n\n"
             f"参考价格：人民币 ¥{price:,.0f}\n"
@@ -125,7 +113,7 @@ def main():
             f"航司 / 航班：{airline} / {flight_number}\n"
             f"去程：{departure}\n"
             f"返程：{returning}\n\n"
-            "重要说明：这只是缓存低价线索，不是已核验的可购买报价。当前数据源没有提供可核验的舱位、乘客人数和税费拆分，不能据此确认经济舱、每人含税总价或库存仍然有效。请打开查询入口二次核价。\n\n"
+            "重要说明：这只是缓存低价线索，不是已核验的可购买报价。当前数据源没有提供可核验的舱位、乘客人数和税费拆分，不能据此确认经济舱、每人含税总价或库存仍然有效。请自行打开携程、去哪儿、飞猪或同程核实实际购票价格。\n\n"
             "FlightWatch：\nhttps://kiva23491-art.github.io/fly-watch/"
         )
         link = str(candidate.get("link") or "").strip()
