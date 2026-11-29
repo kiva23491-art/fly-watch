@@ -27,18 +27,36 @@ def main():
     if datetime.date.fromisoformat(out)<datetime.date.today():
         print("Travel date passed")
         return
-    q=urllib.parse.urlencode(dict(origin="CAN",destination="TYO",depart_date=out,return_date=back,currency="cny",trip_class=0,period_type="year",limit=100,page=1,sorting="price",show_to_affiliates="true"))
-    req=urllib.request.Request("https://api.travelpayouts.com/v2/prices/latest?"+q,headers={"X-Access-Token":token})
-    try:
-        with urllib.request.urlopen(req,timeout=30) as r: data=json.load(r)
-    except urllib.error.HTTPError as e:
-        raise SystemExit("Provider HTTP status: " + str(e.code)) from None
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        raise SystemExit("Provider connection or JSON response failed") from None
-    if data.get("success") is not True or not isinstance(data.get("data"),list):
-        raise SystemExit("Unexpected provider response")
-    valid=[x for x in data["data"] if x.get("depart_date")==out and x.get("return_date")==back and x.get("number_of_changes")==0 and x.get("trip_class")==0 and x.get("actual") is True and isinstance(x.get("value"),(int,float)) and x["value"]>0]
-    # Do not publish private trip details or send unverified currency/tax alerts.
-    print("Cached candidates found:",len(valid))
-    print("Currency and tax inclusion must be verified before enabling threshold alerts.")
+    total = 0
+    matched = 0
+    errors = 0
+    for market in ("ru", "us"):
+        for dest in ("TYO", "NRT", "HND"):
+            q = urllib.parse.urlencode(dict(origin="CAN", destination=dest, departure_at=out, return_at=back, one_way="false", direct="true", currency="cny", market=market, limit=100, page=1, sorting="price", unique="false", token=token))
+            req = urllib.request.Request("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?"+q, headers={"X-Access-Token":token})
+            try:
+                with urllib.request.urlopen(req, timeout=12) as r:
+                    data=json.load(r)
+                if data.get("success") is not True or not isinstance(data.get("data"),list):
+                    print(market, dest, "Unexpected response")
+                    errors+=1
+                    continue
+            except urllib.error.HTTPError as e:
+                print(market, dest, "HTTP",e.code)
+                errors+=1
+                continue
+            except (urllib.error.URLError, TimeoutError, ValueError):
+                print(market, dest, "Connection or JSON error")
+                errors+=1
+                continue
+            total+=len(data["data"])
+            rows=[x for x in data["data"] if isinstance(x,dict) and str(x.get("departure_at",""))[:10]==out and str(x.get("return_at",""))[:10]==back and x.get("transfers")==0 and x.get("return_transfers")==0 and x.get("origin_airport")=="CAN" and x.get("destination_airport") in ("NRT","HND") and type(x.get("price")) in (int,float) and x["price"]>0]
+            matched+=len(rows)
+            print(market,dest,"raw rows:",len(data["data"]),"direct date matches:",len(rows))
+    print("Successful requests:",6-errors,"/ 6")
+    print("Total raw rows:",total,"(may overlap)")
+    print("Direct date matches:",matched,"(may overlap)")
+    print("Cached only; cabin, passenger count, currency and tax inclusion not verified. No threshold alerts enabled.")
+    if errors==6:
+        raise SystemExit("All provider queries failed")
 if __name__=="__main__": main()
