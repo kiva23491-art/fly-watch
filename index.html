@@ -1,1 +1,110 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FlightWatch</title><style>*{box-sizing:border-box}body{background:#111820;color:#eef5f5;font:16px system-ui;max-width:600px;margin:auto;padding:24px}section{background:#202b36;border-radius:20px;padding:20px;margin:16px 0}input,button{width:100%;padding:12px;margin:8px 0;border-radius:10px;font:inherit}button{background:#a6e8d5}a{color:#a6e8d5}small,p{color:#b7c5ce}</style><small>FLIGHTWATCH / V0.7</small><h1>机票雷达</h1><section><h2>广州 CAN ⇄ 东京 TYO</h2><p>成田 / 羽田 · 往返直飞筛选 · 经济舱及含税总价待核验 · 1成人目标</p><form id="f">去程<input name="out" type="date" required>返程<input name="back" type="date" required>每人往返含税目标价（CNY）<input name="price" type="number" min="1" value="2800" required><button>保存监控条件</button></form><p id="saved"></p></section><section><h2>缓存参考价</h2><h1 id="fare">¥ —</h1><p id="status">正在读取云端结果…</p><p>数据源：Travelpayouts。不是实时可购买报价；舱位、人数及税费尚未确认。目标价 ¥2,800；配置微信后可接收未核实缓存低价线索。</p><p>携程 — / 去哪儿 — / 飞猪 — / 同程 —</p><a href="https://flights.ctrip.com/">携程</a> · <a href="https://www.qunar.com/">去哪儿</a> · <a href="https://www.fliggy.com/">飞猪</a> · <a href="https://www.ly.com/">同程</a><p>此表单仅保存本地偏好，不会改变云端密钥中的查询日期。网站公开，仅展示汇总数据。微信推送需配置 SendKey 并测试。</p></section><section><h2>历史参考价格</h2><p id="history-info">正在读取历史数据…</p><svg id="history-chart" viewBox="0 0 320 160" width="100%" role="img" aria-label="缓存价格历史走势图"></svg><p>仅记录实际查询获得的人民币缓存参考价，缺失时不补造数据。</p></section><script>const f=document.getElementById('f'),s=document.getElementById('saved');function show(t){s.textContent='已保存：'+t.out+' 至 '+t.back+'，目标 ¥'+t.price+'（仅本地设置）'}try{let t=JSON.parse(localStorage.getItem('fwRound')||'null');if(t){for(let k of ['out','back','price'])f.elements[k].value=t[k];show(t)}}catch{}f.onsubmit=e=>{e.preventDefault();let t=Object.fromEntries(new FormData(f));if(t.back<t.out){s.textContent='返程不得早于去程';return}localStorage.setItem('fwRound',JSON.stringify(t));show(t)}fetch('status.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{document.getElementById('fare').textContent=typeof d.lowest_cached==='number'?'¥ '+d.lowest_cached.toLocaleString('zh-CN'):'¥ —';document.getElementById('status').textContent='最近查询：'+new Date(d.checked_at).toLocaleString('zh-CN')+'；成功请求 '+d.successful_requests+'/6；去重人民币记录 '+d.distinct_cny_records+' 条。'+(Date.now()-Date.parse(d.checked_at)>7200000?' 数据超过两小时未更新，请注意。':'')}).catch(()=>document.getElementById('status').textContent='尚无云端发布结果，请查看 GitHub Actions。');fetch('history.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{const a=d.filter(x=>typeof x.price==='number'&&Number.isFinite(x.price)&&Number.isFinite(Date.parse(x.time)));const info=document.getElementById('history-info'),svg=document.getElementById('history-chart');if(!a.length){info.textContent='暂无历史人民币报价';return}let lo=Math.min(2800,...a.map(x=>x.price)),hi=Math.max(2800,...a.map(x=>x.price));if(lo===hi){lo-=100;hi+=100}const first=Date.parse(a[0].time),last=Date.parse(a[a.length-1].time),X=t=>last===first?160:32+276*(Date.parse(t)-first)/(last-first),Y=p=>12+118*(hi-p)/(hi-lo);function el(tag,attrs,txt){let n=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(txt)n.textContent=txt;svg.append(n)}el('line',{x1:32,x2:308,y1:Y(2800),y2:Y(2800),stroke:'#e6bd7c','stroke-dasharray':'4 4'});el('polyline',{points:a.map(x=>X(x.time)+','+Y(x.price)).join(' '),fill:'none',stroke:'#a6e8d5','stroke-width':2});a.forEach(x=>el('circle',{cx:X(x.time),cy:Y(x.price),r:2,fill:'#a6e8d5'}));el('text',{x:2,y:12,fill:'#b7c5ce','font-size':10},String(Math.round(hi)));el('text',{x:2,y:130,fill:'#b7c5ce','font-size':10},String(Math.round(lo)));info.textContent=a.length+' 次有效观察 · 最低 ¥'+Math.min(...a.map(x=>x.price)).toLocaleString('zh-CN')+' · 虚线为目标价 ¥2,800';}).catch(()=>document.getElementById('history-info').textContent='历史记录尚未发布');</script></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlightWatch · 机票雷达</title>
+<style>
+*{box-sizing:border-box}
+body{background:#111820;color:#eef5f5;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:680px;margin:auto;padding:24px}
+small,.muted{color:#aebdc7}
+h1{line-height:1.2}
+section{background:#202b36;border:1px solid #344351;border-radius:18px;padding:20px;margin:16px 0}
+.price{font-size:clamp(34px,9vw,52px);font-weight:750;letter-spacing:-1px;margin:8px 0}
+.row{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #344351;padding:8px 0}
+.row:last-child{border:0}
+.status{padding:10px 12px;border-radius:10px;background:#2b3946}
+a{color:#a6e8d5}
+.links{display:flex;flex-wrap:wrap;gap:14px}
+svg{display:block;width:100%;height:auto}
+</style>
+</head>
+<body>
+<small>FLIGHTWATCH / V1.0</small>
+<h1>机票雷达</h1>
+<section>
+<h2>监控条件</h2>
+<div class="row"><span>航线</span><strong>广州 CAN ⇄ 东京 NRT / HND</strong></div>
+<div class="row"><span>行程</span><strong>往返直飞</strong></div>
+<div class="row"><span>人数目标</span><strong>1 成人</strong></div>
+<div class="row"><span>提醒阈值</span><strong id="target">¥2,800</strong></div>
+<p class="muted">每小时自动扫描。去程和返程日期保存在 GitHub Actions 私密配置中，不在公开页面展示。若需调整阈值，可在仓库 Actions Variables 中设置 FLIGHT_TARGET_CNY；默认 ¥2,800。</p>
+</section>
+<section>
+<h2>最近一次扫描</h2>
+<div class="price" id="fare">¥ —</div>
+<p id="scan-status" class="status">正在读取云端结果…</p>
+<p id="alert-status" class="status">正在读取提醒状态…</p>
+<p class="muted">数据源：Travelpayouts 缓存报价。缓存价格仅用于发现低价线索，未核验舱位、乘客人数、税费拆分及当前可售库存；不能直接视为经济舱每人含税总价。</p>
+</section>
+<section>
+<h2>手动核价入口</h2>
+<p class="muted">达到目标价后，请在购票平台核对同一日期、直飞、舱位、人数及含税总价。</p>
+<div class="links">
+<a href="https://flights.ctrip.com/">携程</a>
+<a href="https://www.qunar.com/">去哪儿</a>
+<a href="https://www.fliggy.com/">飞猪</a>
+<a href="https://www.ly.com/">同程</a>
+</div>
+</section>
+<section>
+<h2>历史缓存参考价</h2>
+<p id="history-info" class="muted">正在读取历史数据…</p>
+<svg id="history-chart" viewBox="0 0 320 160" role="img" aria-label="缓存价格历史走势图"></svg>
+<p class="muted">仅绘制实际扫描获得的人民币缓存参考价；虚线为当前提醒阈值。缺失数据不补造。</p>
+</section>
+<script>
+const money=n=>'¥'+Number(n).toLocaleString('zh-CN',{maximumFractionDigits:0});
+const alertLabels={
+ pending:'正在判断本次扫描是否达到提醒条件。',
+ above_threshold:'当前最低缓存价高于提醒阈值，因此没有发送微信提醒。',
+ no_candidate:'本次扫描没有有效人民币候选，因此没有发送微信提醒。',
+ already_sent_today:'今天的低价提醒已经发送过，已按每日限频规则停止重复推送。',
+ not_configured:'尚未配置微信推送。',
+ config_error:'推送配置存在问题，请检查 GitHub Actions 配置。',
+ provider_rejected:'Server酱没有接受本次推送请求。',
+ send_failed:'微信推送接口请求失败；后续扫描会继续尝试。',
+ sent:'Server酱已接受低价提醒请求；手机送达情况以微信端为准。',
+ test_sent:'Server酱已接受测试消息；这不是实际低价提醒。'
+};
+fetch('status.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{
+ const target=Number(d.target_cny)||2800;
+ document.getElementById('target').textContent=money(target);
+ const fare=document.getElementById('fare');
+ const scan=document.getElementById('scan-status');
+ if(typeof d.lowest_cached==='number'&&Number.isFinite(d.lowest_cached)){
+   fare.textContent=money(d.lowest_cached);
+   const gap=d.lowest_cached-target;
+   scan.textContent='最近查询：'+new Date(d.checked_at).toLocaleString('zh-CN')+'；成功请求 '+d.successful_requests+'/6；去重人民币记录 '+d.distinct_cny_records+' 条。'+(gap<=0?' 已达到提醒阈值。':' 距离目标价还差 '+money(gap)+'。');
+ }else{
+   fare.textContent='暂无有效报价';
+   scan.textContent='最近查询：'+new Date(d.checked_at).toLocaleString('zh-CN')+'；本轮未取得可用人民币缓存候选。';
+ }
+ if(Date.now()-Date.parse(d.checked_at)>7200000)scan.textContent+=' 注意：数据超过两小时未更新。';
+ document.getElementById('alert-status').textContent=alertLabels[d.alert_status]||d.alert_message||'暂无提醒状态。';
+}).catch(()=>{
+ document.getElementById('scan-status').textContent='尚无云端发布结果，请查看 GitHub Actions。';
+ document.getElementById('alert-status').textContent='提醒状态暂不可用。';
+});
+fetch('history.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{
+ const a=d.filter(x=>typeof x.price==='number'&&Number.isFinite(x.price)&&Number.isFinite(Date.parse(x.time)));
+ const info=document.getElementById('history-info'),svg=document.getElementById('history-chart');
+ if(!a.length){info.textContent='暂无历史人民币报价';return}
+ const targetText=document.getElementById('target').textContent.replace(/[¥,]/g,'');
+ const target=Number(targetText)||2800;
+ let lo=Math.min(target,...a.map(x=>x.price)),hi=Math.max(target,...a.map(x=>x.price));
+ if(lo===hi){lo-=100;hi+=100}
+ const first=Date.parse(a[0].time),last=Date.parse(a[a.length-1].time);
+ const X=t=>last===first?160:32+276*(Date.parse(t)-first)/(last-first);
+ const Y=p=>12+118*(hi-p)/(hi-lo);
+ function el(tag,attrs,txt){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(txt)n.textContent=txt;svg.append(n)}
+ el('line',{x1:32,x2:308,y1:Y(target),y2:Y(target),stroke:'#e6bd7c','stroke-dasharray':'4 4'});
+ el('polyline',{points:a.map(x=>X(x.time)+','+Y(x.price)).join(' '),fill:'none',stroke:'#a6e8d5','stroke-width':2});
+ a.forEach(x=>el('circle',{cx:X(x.time),cy:Y(x.price),r:2,fill:'#a6e8d5'}));
+ el('text',{x:2,y:12,fill:'#b7c5ce','font-size':10},String(Math.round(hi)));
+ el('text',{x:2,y:130,fill:'#b7c5ce','font-size':10},String(Math.round(lo)));
+ info.textContent=a.length+' 次有效观察 · 最低 '+money(Math.min(...a.map(x=>x.price)))+' · 目标线 '+money(target);
+}).catch(()=>document.getElementById('history-info').textContent='历史记录尚未发布');
+</script>
+</body>
+</html>

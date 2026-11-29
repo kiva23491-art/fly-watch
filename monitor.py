@@ -16,6 +16,13 @@ def main():
     token = os.environ.get("FLIGHT_API_TOKEN", "").strip()
     out_raw = os.environ.get("FLIGHT_OUT", "")
     back_raw = os.environ.get("FLIGHT_BACK", "")
+    target_raw = os.environ.get("FLIGHT_TARGET_CNY", "2800").strip()
+    try:
+        target = float(target_raw)
+    except ValueError:
+        raise SystemExit("Invalid FLIGHT_TARGET_CNY; use a positive number")
+    if not math.isfinite(target) or target <= 0:
+        raise SystemExit("Invalid FLIGHT_TARGET_CNY; use a positive number")
     missing = [name for name, value in (("FLIGHT_API_TOKEN", token), ("FLIGHT_OUT", out_raw), ("FLIGHT_BACK", back_raw)) if not value.strip()]
     if missing:
         raise SystemExit("Missing configuration: " + ", ".join(missing))
@@ -105,7 +112,9 @@ def main():
     print("Direct date matches:", matched, "(may overlap)")
     print("Response currencies:", ", ".join(sorted(currencies)) or "none")
     print("Distinct CNY cached records:", len(candidates))
+    print("Alert threshold CNY:", "{:,.0f}".format(target))
     print("Lowest CNY cached reference:", ("¥{:,.0f}".format(best["price"]) if best else "none"))
+    print("Threshold reached:", bool(best and best["price"] <= target))
     print("Cabin class, passenger count and tax breakdown are not exposed by this cached endpoint; alert is a low-price lead only.")
 
     report = {
@@ -115,6 +124,10 @@ def main():
         "distinct_cny_records": len(candidates),
         "currency": "CNY",
         "lowest_cached": best["price"] if best else None,
+        "target_cny": target,
+        "alert_eligible": bool(best and best["price"] <= target),
+        "alert_status": "pending",
+        "alert_message": "等待微信推送步骤完成判断",
         "verified_total": False,
         "source": "Travelpayouts cached data"
     }

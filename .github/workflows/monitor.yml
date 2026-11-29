@@ -43,9 +43,11 @@ jobs:
           FLIGHT_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           FLIGHT_OUT: ${{ secrets.FLY_OUT }}
           FLIGHT_BACK: ${{ secrets.FLY_BACK }}
+          FLIGHT_TARGET_CNY: ${{ vars.FLIGHT_TARGET_CNY || '2800' }}
       - run: python3 history_notify.py
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          FLIGHT_TARGET_CNY: ${{ vars.FLIGHT_TARGET_CNY || '2800' }}
           PUSH_TEST: ${{ inputs.push_test == true || (github.event_name == 'push' && github.event.head_commit.message == 'Run one-time FlightWatch WeChat connection test' && github.run_attempt == 1) }}
       - uses: actions/cache/save@v4
         if: always()
