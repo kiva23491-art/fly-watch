@@ -13,6 +13,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 monitor.py
         env:
-          FLIGHT_API_TOKEN: ${{ secrets.FLIGHT_API_TOKEN }}
-          FLIGHT_OUT: ${{ secrets.FLIGHT_OUT }}
-          FLIGHT_BACK: ${{ secrets.FLIGHT_BACK }}
+          FLIGHT_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLIGHT_OUT: ${{ secrets.FLY_OUT }}
+          FLIGHT_BACK: ${{ secrets.FLY_BACK }}
