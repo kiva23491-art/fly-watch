@@ -105,6 +105,7 @@ def main():
     print("Direct date matches:", matched, "(may overlap)")
     print("Response currencies:", ", ".join(sorted(currencies)) or "none")
     print("Distinct CNY cached records:", len(candidates))
+    print("Lowest CNY cached reference:", ("¥{:,.0f}".format(best["price"]) if best else "none"))
     print("Cabin class, passenger count and tax breakdown are not exposed by this cached endpoint; alert is a low-price lead only.")
 
     report = {
