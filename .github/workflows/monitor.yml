@@ -6,9 +6,15 @@ on:
     branches: [main]
     paths:
       - monitor.py
+      - history_notify.py
       - index.html
       - .github/workflows/monitor.yml
   workflow_dispatch:
+    inputs:
+      push_test:
+        description: Send a WeChat test notification
+        type: boolean
+        default: false
 permissions:
   contents: read
   pages: write
@@ -31,6 +37,21 @@ jobs:
           FLIGHT_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           FLIGHT_OUT: ${{ secrets.FLY_OUT }}
           FLIGHT_BACK: ${{ secrets.FLY_BACK }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: .fare-state
+          key: fare-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            fare-state-
+      - run: python3 history_notify.py
+        env:
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          PUSH_TEST: ${{ inputs.push_test }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .fare-state
+          key: fare-state-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
