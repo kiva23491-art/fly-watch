@@ -32,17 +32,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: mkdir -p site && cp index.html site/
-      - run: python3 monitor.py
-        env:
-          FLIGHT_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          FLIGHT_OUT: ${{ secrets.FLY_OUT }}
-          FLIGHT_BACK: ${{ secrets.FLY_BACK }}
       - uses: actions/cache/restore@v4
         with:
           path: .fare-state
           key: fare-state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             fare-state-
+      - run: python3 monitor.py
+        env:
+          FLIGHT_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLIGHT_OUT: ${{ secrets.FLY_OUT }}
+          FLIGHT_BACK: ${{ secrets.FLY_BACK }}
       - run: python3 history_notify.py
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
