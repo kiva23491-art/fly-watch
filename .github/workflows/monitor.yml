@@ -44,6 +44,7 @@ jobs:
           FLIGHT_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           FLIGHT_OUT: ${{ secrets.FLY_OUT }}
           FLIGHT_BACK: ${{ secrets.FLY_BACK }}
+          FLIGHT_DATE_WINDOW: ${{ secrets.FLY_DATE_WINDOW }}
           FLIGHT_TARGET_CNY: ${{ vars.FLIGHT_TARGET_CNY || '2800' }}
       - run: python3 history_notify.py
         env:

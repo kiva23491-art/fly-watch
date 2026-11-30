@@ -1,5 +1,9 @@
 import os, json, urllib.request, urllib.parse, urllib.error, datetime, re, unicodedata, math
+from concurrent.futures import ThreadPoolExecutor
+from itertools import product
 from pathlib import Path
+
+TRIP_DAYS = 7
 
 def parse_date(value, name):
     s = unicodedata.normalize("NFKC", value).strip().strip("\"'").strip()
@@ -12,10 +16,64 @@ def parse_date(value, name):
             pass
     raise SystemExit("Invalid date in " + name + "; use YYYY-MM-DD only")
 
+def trip_date_pairs(window, out_raw, back_raw, today):
+    if not window:
+        out = parse_date(out_raw, "FLIGHT_OUT")
+        back = parse_date(back_raw, "FLIGHT_BACK")
+        if back < out:
+            raise SystemExit("Return date must not precede departure date")
+        if datetime.date.fromisoformat(out) < today:
+            raise SystemExit("Travel date has passed; update the private date secrets")
+        return [(out, back)]
+
+    start_raw, separator, end_raw = window.partition(",")
+    if not separator:
+        raise SystemExit("FLIGHT_DATE_WINDOW must use YYYY-MM-DD,YYYY-MM-DD")
+    start = datetime.date.fromisoformat(parse_date(start_raw, "FLIGHT_DATE_WINDOW start"))
+    end = datetime.date.fromisoformat(parse_date(end_raw, "FLIGHT_DATE_WINDOW end"))
+    if (end - start).days + 1 < TRIP_DAYS:
+        raise SystemExit("FLIGHT_DATE_WINDOW must cover at least seven calendar days")
+
+    return_offset = datetime.timedelta(days=TRIP_DAYS - 1)
+    first_departure = max(start, today)
+    last_departure = end - return_offset
+    departures = (
+        first_departure + datetime.timedelta(days=offset)
+        for offset in range((last_departure - first_departure).days + 1)
+    )
+    return [(out.isoformat(), (out + return_offset).isoformat()) for out in departures]
+
+
+def fetch_prices(query, token):
+    out, back, market, dest = query
+    params = {
+        "origin": "CAN", "destination": dest,
+        "departure_at": out, "return_at": back,
+        "one_way": "false", "direct": "true",
+        "sorting": "price", "unique": "false",
+        "currency": "cny", "market": market,
+        "limit": 100, "page": 1
+    }
+    url = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"X-Access-Token": token, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            data = json.load(response)
+        if isinstance(data, dict) and data.get("success") is True and isinstance(data.get("data"), list):
+            return data
+        print(market, dest, "Unexpected provider response")
+    except urllib.error.HTTPError as exc:
+        print(market, dest, "HTTP", exc.code)
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        print(market, dest, "Connection or JSON error")
+    return None
+
+
 def main():
     token = os.environ.get("FLIGHT_API_TOKEN", "").strip()
     out_raw = os.environ.get("FLIGHT_OUT", "")
     back_raw = os.environ.get("FLIGHT_BACK", "")
+    window = os.environ.get("FLIGHT_DATE_WINDOW", "").strip()
     target_raw = os.environ.get("FLIGHT_TARGET_CNY", "2800").strip()
     try:
         target = float(target_raw)
@@ -23,52 +81,38 @@ def main():
         raise SystemExit("Invalid FLIGHT_TARGET_CNY; use a positive number")
     if not math.isfinite(target) or target <= 0:
         raise SystemExit("Invalid FLIGHT_TARGET_CNY; use a positive number")
-    missing = [name for name, value in (("FLIGHT_API_TOKEN", token), ("FLIGHT_OUT", out_raw), ("FLIGHT_BACK", back_raw)) if not value.strip()]
+    required = [("FLIGHT_API_TOKEN", token)]
+    if not window:
+        required.extend([("FLIGHT_OUT", out_raw), ("FLIGHT_BACK", back_raw)])
+    missing = [name for name, value in required if not value.strip()]
     if missing:
         raise SystemExit("Missing configuration: " + ", ".join(missing))
-    out = parse_date(out_raw, "FLIGHT_OUT")
-    back = parse_date(back_raw, "FLIGHT_BACK")
-    if back < out:
-        raise SystemExit("Return date must not precede departure date")
-    print("Date configuration validated")
-    if datetime.date.fromisoformat(out) < datetime.date.today():
-        raise SystemExit("Travel date has passed; update the private date secrets")
 
+    china_time = datetime.timezone(datetime.timedelta(hours=8))
+    today = datetime.datetime.now(china_time).date()
+    pairs = trip_date_pairs(window, out_raw, back_raw, today)
+    print("Date configuration validated")
+    print("Scan mode:", "Flexible seven-day trips" if window else "Fixed dates")
+    print("Date pairs to scan:", len(pairs))
+
+    queries = [
+        (out, back, market, dest)
+        for (out, back), market, dest in product(pairs, ("ru", "us"), ("TYO", "NRT", "HND"))
+    ]
     candidates = {}
     currencies = set()
     total = matched = errors = 0
-    for market in ("ru", "us"):
-        for dest in ("TYO", "NRT", "HND"):
-            params = {
-                "origin": "CAN", "destination": dest,
-                "departure_at": out, "return_at": back,
-                "one_way": "false", "direct": "true",
-                "sorting": "price", "unique": "false",
-                "currency": "cny", "market": market,
-                "limit": 100, "page": 1
-            }
-            url = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + urllib.parse.urlencode(params)
-            req = urllib.request.Request(url, headers={"X-Access-Token": token, "Accept": "application/json"})
-            try:
-                with urllib.request.urlopen(req, timeout=20) as response:
-                    data = json.load(response)
-                if data.get("success") is not True or not isinstance(data.get("data"), list):
-                    print(market, dest, "Unexpected provider response")
-                    errors += 1
-                    continue
-            except urllib.error.HTTPError as exc:
-                print(market, dest, "HTTP", exc.code)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        responses = pool.map(lambda query: fetch_prices(query, token), queries)
+        for (out, back, market, dest), data in zip(queries, responses):
+            if data is None:
                 errors += 1
                 continue
-            except (urllib.error.URLError, TimeoutError, ValueError):
-                print(market, dest, "Connection or JSON error")
-                errors += 1
-                continue
-
             rows = data["data"]
             total += len(rows)
             currency = str(data.get("currency", "")).lower()
             currencies.add(currency or "unspecified")
+            query_matches = 0
             for item in rows:
                 if not isinstance(item, dict):
                     continue
@@ -79,7 +123,7 @@ def main():
                     item.get("origin_airport") != "CAN" or
                     item.get("destination_airport") not in ("NRT", "HND")):
                     continue
-                matched += 1
+                query_matches += 1
                 price = item.get("price")
                 if currency != "cny" or type(price) not in (int, float) or not math.isfinite(price) or price <= 0:
                     continue
@@ -97,17 +141,11 @@ def main():
                     "return_at": ret,
                     "link": str(item.get("link", ""))
                 }
-            print(market, dest, "raw rows:", len(rows), "direct date matches:", sum(
-                1 for item in rows if isinstance(item, dict)
-                and str(item.get("departure_at", ""))[:10] == out
-                and str(item.get("return_at", ""))[:10] == back
-                and item.get("transfers") == 0 and item.get("return_transfers") == 0
-                and item.get("origin_airport") == "CAN"
-                and item.get("destination_airport") in ("NRT", "HND")
-            ))
+            matched += query_matches
+            print(market, dest, "raw rows:", len(rows), "direct date matches:", query_matches)
 
     best = min(candidates.values(), key=lambda item: item["price"]) if candidates else None
-    print("Successful requests:", 6 - errors, "/ 6")
+    print("Successful requests:", len(queries) - errors, "/", len(queries))
     print("Total raw rows:", total, "(markets and city/airport searches may overlap)")
     print("Direct date matches:", matched, "(may overlap)")
     print("Response currencies:", ", ".join(sorted(currencies)) or "none")
@@ -120,7 +158,9 @@ def main():
     airline_code = best["airline"].strip().upper() if best else ""
     report = {
         "checked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "successful_requests": 6 - errors,
+        "successful_requests": len(queries) - errors,
+        "total_requests": len(queries),
+        "trip_days": TRIP_DAYS if window else None,
         "matched_records": matched,
         "distinct_cny_records": len(candidates),
         "currency": "CNY",
@@ -142,7 +182,7 @@ def main():
         candidate_path.write_text(json.dumps(best, ensure_ascii=False), encoding="utf-8")
     elif candidate_path.exists():
         candidate_path.unlink()
-    if errors == 6:
+    if queries and errors == len(queries):
         raise SystemExit("All provider queries failed")
 
 if __name__ == "__main__":

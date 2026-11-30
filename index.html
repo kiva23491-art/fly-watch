@@ -25,10 +25,10 @@ svg{display:block;width:100%;height:auto}
 <section>
 <h2>监控条件</h2>
 <div class="row"><span>航线</span><strong>广州 CAN ⇄ 东京 NRT / HND</strong></div>
-<div class="row"><span>行程</span><strong>往返直飞</strong></div>
+<div class="row"><span>行程</span><strong id="trip-type">往返直飞</strong></div>
 <div class="row"><span>人数目标</span><strong>1 成人</strong></div>
 <div class="row"><span>提醒阈值</span><strong id="target">¥2,800</strong></div>
-<p class="muted">每小时自动扫描。去程和返程日期保存在 GitHub Actions 私密配置中，不在公开页面展示。若需调整阈值，可在仓库 Actions Variables 中设置 FLIGHT_TARGET_CNY；默认 ¥2,800。</p>
+<p class="muted">每小时自动扫描。监控日期保存在 GitHub Actions 私密配置中。若需调整阈值，可在仓库 Actions Variables 中设置 FLIGHT_TARGET_CNY；默认 ¥2,800。</p>
 </section>
 <section>
 <h2>最近一次扫描</h2>
@@ -55,7 +55,7 @@ svg{display:block;width:100%;height:auto}
 <h2>历史缓存参考价</h2>
 <p id="history-info" class="muted">正在读取历史数据…</p>
 <svg id="history-chart" viewBox="0 0 320 160" role="img" aria-label="缓存价格历史走势图"></svg>
-<p class="muted">仅绘制实际扫描获得的人民币缓存参考价；虚线为当前提醒阈值。缺失数据不补造。</p>
+<p class="muted">仅绘制各次扫描按当时监控条件取得的人民币缓存参考价。虚线为当前提醒阈值。</p>
 </section>
 <script>
 const money=n=>'¥'+Number(n).toLocaleString('zh-CN',{maximumFractionDigits:0});
@@ -77,16 +77,20 @@ fetch('status.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r
  document.getElementById('target').textContent=money(target);
  const fare=document.getElementById('fare');
  const scan=document.getElementById('scan-status');
+ if(d.trip_days===7)document.getElementById('trip-type').textContent='往返直飞 · 7 天（含出发和返程）';
+ const scanTime='最近查询：'+new Date(d.checked_at).toLocaleString('zh-CN');
+ const totalRequests=d.total_requests??6;
+ const requestSummary='；成功请求 '+d.successful_requests+'/'+totalRequests;
  if(typeof d.lowest_cached==='number'&&Number.isFinite(d.lowest_cached)){
    fare.textContent=money(d.lowest_cached);
    const code=d.lowest_cached_airline;
    const name=airlineNames[code];
    document.getElementById('fare-airline').textContent=code?(name?`${name}（${code}）`:`航司代码 ${code}`):'数据源未提供';
    const gap=d.lowest_cached-target;
-   scan.textContent='最近查询：'+new Date(d.checked_at).toLocaleString('zh-CN')+'；成功请求 '+d.successful_requests+'/6；去重人民币记录 '+d.distinct_cny_records+' 条。'+(gap<=0?' 已达到提醒阈值。':' 距离目标价还差 '+money(gap)+'。');
+   scan.textContent=scanTime+requestSummary+'；去重人民币记录 '+d.distinct_cny_records+' 条。'+(gap<=0?' 已达到提醒阈值。':' 距离目标价还差 '+money(gap)+'。');
  }else{
    fare.textContent='暂无有效报价';
-   scan.textContent='最近查询：'+new Date(d.checked_at).toLocaleString('zh-CN')+'；本轮未取得可用人民币缓存候选。';
+   scan.textContent=scanTime+(totalRequests===0?'；日期范围内已无可查询的 7 天行程。':requestSummary+'；本轮未取得可用人民币缓存候选。');
  }
  if(Date.now()-Date.parse(d.checked_at)>7200000)scan.textContent+=' 注意：数据超过两小时未更新。';
  document.getElementById('alert-status').textContent=alertLabels[d.alert_status]||d.alert_message||'暂无提醒状态。';
