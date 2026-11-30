@@ -34,10 +34,11 @@ svg{display:block;width:100%;height:auto}
 <h2>最近一次扫描</h2>
 <small>Travelpayouts 缓存参考价</small>
 <div class="price" id="fare">¥ —</div>
+<div class="row"><span>报价对应航司</span><strong id="fare-airline">—</strong></div>
 <div class="row"><span>实际售票方 / 平台</span><strong>未知（未核验）</strong></div>
 <p id="scan-status" class="status">正在读取云端结果…</p>
 <p id="alert-status" class="status">正在读取提醒状态…</p>
-<p class="muted">航司指航班对应的航空公司，售票方指实际销售机票的商家或平台。缓存参考价仅用于发现低价线索，未核验舱位、乘客人数、税费拆分及当前可售库存；不能直接视为经济舱每人含税总价。</p>
+<p class="muted">航司来自该条缓存记录。售票方是实际销售机票的商家或平台。缓存参考价仅用于发现低价线索，未核验舱位、乘客人数、税费拆分及当前可售库存；不能直接视为经济舱每人含税总价。</p>
 </section>
 <section>
 <h2>手动核价入口</h2>
@@ -58,6 +59,7 @@ svg{display:block;width:100%;height:auto}
 </section>
 <script>
 const money=n=>'¥'+Number(n).toLocaleString('zh-CN',{maximumFractionDigits:0});
+const airlineNames={CZ:"中国南方航空",JL:"日本航空",NH:"全日空"};
 const alertLabels={
  pending:'正在判断本次扫描是否达到提醒条件。',
  above_threshold:'当前最低缓存价高于提醒阈值，因此没有发送微信提醒。',
@@ -77,6 +79,9 @@ fetch('status.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r
  const scan=document.getElementById('scan-status');
  if(typeof d.lowest_cached==='number'&&Number.isFinite(d.lowest_cached)){
    fare.textContent=money(d.lowest_cached);
+   const code=d.lowest_cached_airline;
+   const name=airlineNames[code];
+   document.getElementById('fare-airline').textContent=code?(name?`${name}（${code}）`:`航司代码 ${code}`):'数据源未提供';
    const gap=d.lowest_cached-target;
    scan.textContent='最近查询：'+new Date(d.checked_at).toLocaleString('zh-CN')+'；成功请求 '+d.successful_requests+'/6；去重人民币记录 '+d.distinct_cny_records+' 条。'+(gap<=0?' 已达到提醒阈值。':' 距离目标价还差 '+money(gap)+'。');
  }else{

@@ -117,6 +117,7 @@ def main():
     print("Threshold reached:", bool(best and best["price"] <= target))
     print("Cabin class, passenger count and tax breakdown are not exposed by this cached endpoint; alert is a low-price lead only.")
 
+    airline_code = best["airline"].strip().upper() if best else ""
     report = {
         "checked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "successful_requests": 6 - errors,
@@ -124,6 +125,7 @@ def main():
         "distinct_cny_records": len(candidates),
         "currency": "CNY",
         "lowest_cached": best["price"] if best else None,
+        "lowest_cached_airline": airline_code if re.fullmatch(r"[A-Z0-9]{2}", airline_code) else None,
         "target_cny": target,
         "alert_eligible": bool(best and best["price"] <= target),
         "alert_status": "pending",
