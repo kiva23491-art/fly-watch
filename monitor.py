@@ -95,57 +95,66 @@ def main():
     print("Scan mode:", "Flexible seven-day trips" if window else "Fixed dates")
     print("Date pairs to scan:", len(pairs))
 
-    queries = [
-        (out, back, market, dest)
-        for (out, back), market, dest in product(pairs, ("ru", "us"), ("TYO", "NRT", "HND"))
-    ]
     candidates = {}
     currencies = set()
-    total = matched = errors = 0
+    total = matched = errors = total_requests = 0
+    stages = (
+        ("Primary", ("ru", "us"), ("TYO", "NRT", "HND")),
+        ("Fallback", ("kz", "uz", "in"), ("TYO",)),
+    )
     with ThreadPoolExecutor(max_workers=6) as pool:
-        responses = pool.map(lambda query: fetch_prices(query, token), queries)
-        for (out, back, market, dest), data in zip(queries, responses):
-            if data is None:
-                errors += 1
-                continue
-            rows = data["data"]
-            total += len(rows)
-            currency = str(data.get("currency", "")).lower()
-            currencies.add(currency or "unspecified")
-            query_matches = 0
-            for item in rows:
-                if not isinstance(item, dict):
+        for stage, markets, destinations in stages:
+            if candidates or not pairs:
+                break
+            queries = [
+                (out, back, market, dest)
+                for (out, back), market, dest in product(pairs, markets, destinations)
+            ]
+            total_requests += len(queries)
+            print(stage, "cache market requests:", len(queries))
+            responses = pool.map(lambda query: fetch_prices(query, token), queries)
+            for (out, back, market, dest), data in zip(queries, responses):
+                if data is None:
+                    errors += 1
                     continue
-                dep = str(item.get("departure_at", ""))
-                ret = str(item.get("return_at", ""))
-                if (dep[:10] != out or ret[:10] != back or
-                    item.get("transfers") != 0 or item.get("return_transfers") != 0 or
-                    item.get("origin_airport") != "CAN" or
-                    item.get("destination_airport") not in ("NRT", "HND")):
-                    continue
-                query_matches += 1
-                price = item.get("price")
-                if currency != "cny" or type(price) not in (int, float) or not math.isfinite(price) or price <= 0:
-                    continue
-                # V3 cached-price records do not expose reliable cabin-class,
-                # passenger-count or tax-breakdown fields. Treat as a lead only.
-                key = (item.get("destination_airport"), item.get("airline"),
-                       item.get("flight_number"), dep, ret, float(price))
-                candidates[key] = {
-                    "price": float(price),
-                    "currency": "CNY",
-                    "airline": str(item.get("airline", "")),
-                    "flight_number": str(item.get("flight_number", "")),
-                    "destination_airport": str(item.get("destination_airport", "")),
-                    "departure_at": dep,
-                    "return_at": ret,
-                    "link": str(item.get("link", ""))
-                }
-            matched += query_matches
-            print(market, dest, "raw rows:", len(rows), "direct date matches:", query_matches)
+                rows = data["data"]
+                total += len(rows)
+                currency = str(data.get("currency", "")).lower()
+                currencies.add(currency or "unspecified")
+                query_matches = 0
+                for item in rows:
+                    if not isinstance(item, dict):
+                        continue
+                    dep = str(item.get("departure_at", ""))
+                    ret = str(item.get("return_at", ""))
+                    if (dep[:10] != out or ret[:10] != back or
+                        item.get("transfers") != 0 or item.get("return_transfers") != 0 or
+                        item.get("origin_airport") != "CAN" or
+                        item.get("destination_airport") not in ("NRT", "HND")):
+                        continue
+                    query_matches += 1
+                    price = item.get("price")
+                    if currency != "cny" or type(price) not in (int, float) or not math.isfinite(price) or price <= 0:
+                        continue
+                    # V3 cached-price records do not expose reliable cabin-class,
+                    # passenger-count or tax-breakdown fields. Treat as a lead only.
+                    key = (item.get("destination_airport"), item.get("airline"),
+                           item.get("flight_number"), dep, ret, float(price))
+                    candidates[key] = {
+                        "price": float(price),
+                        "currency": "CNY",
+                        "airline": str(item.get("airline", "")),
+                        "flight_number": str(item.get("flight_number", "")),
+                        "destination_airport": str(item.get("destination_airport", "")),
+                        "departure_at": dep,
+                        "return_at": ret,
+                        "link": str(item.get("link", ""))
+                    }
+                matched += query_matches
+                print(market, dest, "raw rows:", len(rows), "direct date matches:", query_matches)
 
     best = min(candidates.values(), key=lambda item: item["price"]) if candidates else None
-    print("Successful requests:", len(queries) - errors, "/", len(queries))
+    print("Successful requests:", total_requests - errors, "/", total_requests)
     print("Total raw rows:", total, "(markets and city/airport searches may overlap)")
     print("Direct date matches:", matched, "(may overlap)")
     print("Response currencies:", ", ".join(sorted(currencies)) or "none")
@@ -158,8 +167,9 @@ def main():
     airline_code = best["airline"].strip().upper() if best else ""
     report = {
         "checked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "successful_requests": len(queries) - errors,
-        "total_requests": len(queries),
+        "successful_requests": total_requests - errors,
+        "total_requests": total_requests,
+        "raw_rows": total,
         "trip_days": TRIP_DAYS if window else None,
         "matched_records": matched,
         "distinct_cny_records": len(candidates),
@@ -182,7 +192,7 @@ def main():
         candidate_path.write_text(json.dumps(best, ensure_ascii=False), encoding="utf-8")
     elif candidate_path.exists():
         candidate_path.unlink()
-    if queries and errors == len(queries):
+    if total_requests and errors == total_requests:
         raise SystemExit("All provider queries failed")
 
 if __name__ == "__main__":
